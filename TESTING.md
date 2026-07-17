@@ -1,60 +1,60 @@
 # Testing Guide — Batocera WebDashboard Pro
 
-## Übersicht
+## Overview
 
-Das Dashboard hat **zwei Betriebsmodi**, die beide testbar sind:
+The dashboard has **two operating modes**, both of which are testable:
 
-| Modus | Beschreibung | Port |
+| Mode | Description | Port |
 |-------|-------------|------|
-| **Remote** | Läuft auf einem externen Gerät (z.B. Mac), verbindet sich per SSH zu Batocera | `8091` |
-| **Native** | Läuft direkt auf der Batocera-Maschine, liest Dateien lokal | `8092` |
+| **Remote** | Runs on an external device (e.g. a Mac), connects to Batocera via SSH | `8091` |
+| **Native** | Runs directly on the Batocera machine, reads files locally | `8092` |
 
-Für Tests wird kein echtes Batocera-System benötigt — ein Mock-Container simuliert die Batocera-Umgebung vollständig.
+No real Batocera system is needed for testing — a mock container fully simulates the Batocera environment.
 
 ---
 
-## Projektstruktur
+## Project Structure
 
 ```
 Batocera-WebDashboard-Pro/
 │
-├── server.py                    # Remote-Server (Flask + paramiko SSH)
-├── Dockerfile                   # Docker-Image für Remote-Modus
-├── requirements.txt             # Python-Abhängigkeiten (Flask, paramiko, ...)
+├── server.py                    # Remote server (Flask + paramiko SSH)
+├── Dockerfile                   # Docker image for remote mode
+├── requirements.txt             # Python dependencies (Flask, paramiko, ...)
 ├── public/                      # Frontend (HTML/CSS/JS)
 │   ├── index.html
-│   ├── js/app.js                # Haupt-Frontend-Logik
-│   ├── js/systems.js            # System-Konfiguration
+│   ├── js/app.js                # Main frontend logic
+│   ├── js/systems.js            # System configuration
 │   └── css/main.css
 │
-├── batocera-native/             # Native-Modus (läuft auf Batocera selbst)
-│   ├── server.py                # Liest /proc, /userdata/ direkt — kein SSH
-│   ├── Dockerfile               # Docker-Image für Native-Modus
-│   ├── public/                  # Eigenes Frontend (leicht abweichend)
-│   ├── install.sh               # Installations-Script für echtes Batocera
+├── batocera-native/             # Native mode (runs on Batocera itself)
+│   ├── server.py                # Reads /proc, /userdata/ directly — no SSH
+│   ├── Dockerfile               # Docker image for native mode
+│   ├── public/                  # Its own frontend (slightly different)
+│   ├── install.sh               # Installation script for a real Batocera system
 │   └── uninstall.sh
 │
 ├── tests/
-│   └── batocera-mock/           # Mock-Container der Batocera simuliert
+│   └── batocera-mock/           # Mock container simulating Batocera
 │       ├── Dockerfile           # Debian + openssh-server + fake filesystem
 │       └── roms/
 │           ├── snes/gamelist.xml
 │           └── nes/gamelist.xml
 │
-├── docker-compose.test.yml      # Test-Umgebung (alle 3 Container)
-├── docker/docker-compose.yml    # Produktion (nur Remote-Modus)
-└── TESTING.md                   # Diese Datei
+├── docker-compose.test.yml      # Test environment (all 3 containers)
+├── docker/docker-compose.yml    # Production (remote mode only)
+└── TESTING.md                   # This file
 ```
 
 ---
 
-## Was der Mock simuliert
+## What the Mock Simulates
 
-Der `batocera-mock`-Container ist ein Debian-Container mit:
+The `batocera-mock` container is a Debian container with:
 
-- **SSH-Server** auf Port `22` (intern) / `2299` (Host)
-  - User: `root`, Passwort: `linux`
-- **Fake-Filesystem:**
+- **SSH server** on port `22` (internal) / `2299` (host)
+  - User: `root`, password: `linux`
+- **Fake filesystem:**
   ```
   /userdata/roms/snes/     → SuperMarioWorld.sfc, DonkeyKongCountry.sfc, Zelda.sfc
   /userdata/roms/nes/      → SuperMarioBros.nes, Contra.nes, Castlevania.nes
@@ -65,85 +65,85 @@ Der `batocera-mock`-Container ist ein Debian-Container mit:
   /userdata/system/logs/emulationstation.log
   /sys/class/thermal/thermal_zone0/temp  → 55000 (= 55°C)
   ```
-- **Gamelist-Metadaten** in `gamelist.xml` für snes + nes (Name, Developer, Beschreibung)
-- **Fake-Batocera-Befehle:** `batocera-version`, `batocera-settings-set`, `batocera-save-overlay`, `batocera-audio`
-- **Echte `/proc/stat` und `/proc/meminfo`** (vom Container-OS) → CPU/RAM-Stats sind real
+- **Gamelist metadata** in `gamelist.xml` for snes + nes (name, developer, description)
+- **Fake Batocera commands:** `batocera-version`, `batocera-settings-set`, `batocera-save-overlay`, `batocera-audio`
+- **Real `/proc/stat` and `/proc/meminfo`** (from the container OS) → CPU/RAM stats are real
 
 ---
 
-## Test-Umgebung starten
+## Starting the Test Environment
 
 ```bash
-# Alle Container bauen und starten (im Hintergrund)
+# Build and start all containers (in the background)
 docker compose -f docker-compose.test.yml up --build -d
 
-# Nur einzelnen Modus starten
+# Start only a single mode
 docker compose -f docker-compose.test.yml up --build -d dashboard-remote
 docker compose -f docker-compose.test.yml up --build -d dashboard-native
 
-# Container stoppen
+# Stop containers
 docker compose -f docker-compose.test.yml down
 ```
 
-### Erreichbare Services nach dem Start:
+### Services reachable after startup:
 
-| Service | URL | Was testen |
+| Service | URL | What to test |
 |---------|-----|-----------|
-| Remote-Dashboard | http://localhost:8091 | Vollständige SSH-basierte Verbindung |
-| Native-Dashboard | http://localhost:8092 | Direkter Dateizugriff |
-| Mock SSH direkt | `ssh root@localhost -p 2299` (PW: `linux`) | Mock-Filesystem prüfen |
+| Remote dashboard | http://localhost:8091 | Full SSH-based connection |
+| Native dashboard | http://localhost:8092 | Direct file access |
+| Mock SSH directly | `ssh root@localhost -p 2299` (password: `linux`) | Check the mock filesystem |
 
-> **Hinweis:** Der Native-Server läuft intern auf Port 8989 (hardcoded in `batocera-native/server.py`).
-> Das Mapping `8092:8989` im Compose-File macht ihn auf Port 8092 erreichbar.
+> **Note:** The native server internally runs on port 8989 (hardcoded in `batocera-native/server.py`).
+> The mapping `8092:8989` in the compose file makes it reachable on port 8092.
 
 ---
 
-## Automatische Tests
+## Automated Tests
 
-Das Test-Script `tests/run_tests.py` prüft alle API-Endpunkte beider Modi automatisch.
+The test script `tests/run_tests.py` automatically checks all API endpoints for both modes.
 
-### Voraussetzungen
+### Prerequisites
 
-- Python 3.8+ (kein Install nötig — nur stdlib)
-- Laufende Container (Stack muss vorher gestartet sein)
-- Optional: `sshpass` für SSH-Tests (`brew install sshpass` auf Mac)
+- Python 3.8+ (no install needed — stdlib only)
+- Running containers (the stack must already be started)
+- Optional: `sshpass` for SSH tests (`brew install sshpass` on Mac)
 
-### Tests ausführen
+### Running the Tests
 
 ```bash
-# Stack starten + Tests + Stack stoppen (alles in einem)
+# Start stack + tests + stop stack (all in one)
 docker compose -f docker-compose.test.yml up --build -d
 python3 tests/run_tests.py
 docker compose -f docker-compose.test.yml down
 
-# Oder: Tests + automatischer Stopp
+# Or: tests + automatic stop
 python3 tests/run_tests.py --stop-after
 
-# Stack automatisch starten, testen und stoppen
+# Automatically start the stack, test, and stop it
 python3 tests/run_tests.py --start-stack --stop-after
 
-# Nur einen Modus testen
+# Test only one mode
 python3 tests/run_tests.py --remote-only
 python3 tests/run_tests.py --native-only
 ```
 
-### Was getestet wird
+### What Is Tested
 
-| Test | Beschreibung |
+| Test | Description |
 |------|-------------|
-| Health / SSH-Status | Remote ist mit Mock verbunden |
-| Systeme-Liste | snes, nes, gba, n64, psx vorhanden |
-| ROMs laden | Spielliste erscheint mit Metadaten aus gamelist.xml |
-| Datei-Browser | /userdata-Listing funktioniert |
-| Logs | EmulationStation-Log lesbar |
-| Batocera-Version | `batocera-linux 40 (20240101)` |
-| Settings | Host/User-Felder vorhanden |
-| Docker-Installer | Compose-Env, Port-Mapping und Healthcheck korrekt |
-| Native Health | Mode = "native" |
-| Native ROMs | Metadaten aus gamelist.xml korrekt |
-| SSH-Mock | Port 2299 erreichbar, Filesystem sichtbar |
+| Health / SSH status | Remote is connected to the mock |
+| System list | snes, nes, gba, n64, psx present |
+| Loading ROMs | Game list appears with metadata from gamelist.xml |
+| File browser | /userdata listing works |
+| Logs | EmulationStation log readable |
+| Batocera version | `batocera-linux 40 (20240101)` |
+| Settings | Host/user fields present |
+| Docker installer | Compose env, port mapping, and healthcheck correct |
+| Native health | Mode = "native" |
+| Native ROMs | Metadata from gamelist.xml correct |
+| SSH mock | Port 2299 reachable, filesystem visible |
 
-### Beispiel-Ausgabe
+### Example Output
 
 ```
 Batocera WebDashboard Pro — Automated Tests
@@ -161,69 +161,69 @@ Results: 101/101 passed  All tests passed!
 
 ---
 
-## Manuelle Test-Checkliste
+## Manual Test Checklist
 
-### Remote-Modus (http://localhost:8091)
+### Remote Mode (http://localhost:8091)
 
-- [ ] **Dashboard lädt** — Batocera-Version, CPU%, RAM%, Temperatur sichtbar
-- [ ] **ROM-Bibliothek** — Alle 5 Systeme (snes, nes, gba, n64, psx) erscheinen im Dropdown
-- [ ] **ROM laden** → System wählen → Spielliste erscheint mit Namen aus gamelist.xml
-- [ ] **Suchfunktion** → "mario" eingeben → nur Mario-Spiele
-- [ ] **Game-Modal** → ROM anklicken → Popup mit Name, Developer, Beschreibung
-- [ ] **Datei-Browser** → `/userdata` navigieren → Ordner und Dateien sichtbar
-- [ ] **Terminal** → Befehl eingeben (z.B. `ls /userdata/roms`) → Ausgabe erscheint
-- [ ] **Logs** → Log-Typ wechseln → Inhalt erscheint
-- [ ] **SSH-Status** → Oben rechts zeigt "Connected"
-- [ ] **Settings** → Host/User/Pass anzeigen (kein echtes Passwort sichtbar)
-- [ ] **Controls** → Vol+/Vol-/Reboot/Shutdown Buttons vorhanden (Reboot/Shutdown **nicht** klicken im Test)
+- [ ] **Dashboard loads** — Batocera version, CPU%, RAM%, temperature visible
+- [ ] **ROM library** — All 5 systems (snes, nes, gba, n64, psx) appear in the dropdown
+- [ ] **Load ROM** → select system → game list appears with names from gamelist.xml
+- [ ] **Search function** → enter "mario" → only Mario games shown
+- [ ] **Game modal** → click a ROM → popup with name, developer, description
+- [ ] **File browser** → navigate `/userdata` → folders and files visible
+- [ ] **Terminal** → enter a command (e.g. `ls /userdata/roms`) → output appears
+- [ ] **Logs** → switch log type → content appears
+- [ ] **SSH status** → top right shows "Connected"
+- [ ] **Settings** → host/user/pass displayed (no real password visible)
+- [ ] **Controls** → Vol+/Vol-/Reboot/Shutdown buttons present (do **not** click Reboot/Shutdown during testing)
 
-### Native-Modus (http://localhost:8092)
+### Native Mode (http://localhost:8092)
 
-- [ ] **Dashboard lädt** — Settings-Tab nicht sichtbar (kein SSH-Setup nötig)
-- [ ] **ROM-Bibliothek** — Systeme aus `/userdata/roms/` werden geladen
-- [ ] **Stats-Stream** — CPU/RAM/Temp aktualisieren sich alle 2 Sekunden
-- [ ] **Batocera-Version** — Zeigt "batocera-linux 40 (20240101)"
+- [ ] **Dashboard loads** — Settings tab not visible (no SSH setup needed)
+- [ ] **ROM library** — Systems loaded from `/userdata/roms/`
+- [ ] **Stats stream** — CPU/RAM/temp update every 2 seconds
+- [ ] **Batocera version** — Shows "batocera-linux 40 (20240101)"
 
 ---
 
-## API-Endpunkte (Remote-Server)
+## API Endpoints (Remote Server)
 
-| Methode | Pfad | Beschreibung |
+| Method | Path | Description |
 |---------|------|-------------|
-| GET | `/health` | SSH-Verbindungsstatus |
-| GET | `/api/stats/stream` | SSE-Stream: CPU, RAM, Temp (alle 2s) |
-| GET | `/api/systems` | Liste aller ROM-Ordner |
-| GET | `/api/roms?system=snes` | ROMs eines Systems mit Metadaten |
-| GET | `/api/media?path=/userdata/...` | Bild-Datei über SFTP |
-| GET | `/api/status` | Uptime + Disk-Nutzung |
-| GET | `/api/status/system` | Batocera-Version |
+| GET | `/health` | SSH connection status |
+| GET | `/api/stats/stream` | SSE stream: CPU, RAM, temp (every 2s) |
+| GET | `/api/systems` | List of all ROM folders |
+| GET | `/api/roms?system=snes` | ROMs of a system with metadata |
+| GET | `/api/media?path=/userdata/...` | Image file via SFTP |
+| GET | `/api/status` | Uptime + disk usage |
+| GET | `/api/status/system` | Batocera version |
 | GET | `/api/logs?type=es` | Logs (es, boot, syslog) |
-| POST | `/api/command` | SSH-Befehl ausführen (body: `{"cmd": "..."}`) |
-| GET | `/api/files/list?dir=/userdata` | Verzeichnis-Listing |
-| POST | `/api/files/delete` | Datei löschen (body: `{"path": "..."}`) |
-| POST | `/api/files/upload` | Datei hochladen (multipart) |
-| GET | `/api/files/download?path=...` | Datei herunterladen |
-| GET | `/api/settings` | SSH-Zugangsdaten anzeigen |
-| POST | `/api/settings` | SSH-Zugangsdaten speichern |
-| GET | `/api/systems/<system>` | batocera.conf-Settings für System |
-| POST | `/api/systems/<system>` | Settings schreiben |
+| POST | `/api/command` | Execute SSH command (body: `{"cmd": "..."}`) |
+| GET | `/api/files/list?dir=/userdata` | Directory listing |
+| POST | `/api/files/delete` | Delete file (body: `{"path": "..."}`) |
+| POST | `/api/files/upload` | Upload file (multipart) |
+| GET | `/api/files/download?path=...` | Download file |
+| GET | `/api/settings` | Display SSH credentials |
+| POST | `/api/settings` | Save SSH credentials |
+| GET | `/api/systems/<system>` | batocera.conf settings for a system |
+| POST | `/api/systems/<system>` | Write settings |
 | POST | `/api/system/control` | Action: stop-game, volume-up/down, reboot, shutdown |
 
 ---
 
-## Umgebungsvariablen (Remote-Modus)
+## Environment Variables (Remote Mode)
 
-| Variable | Standard | Beschreibung |
+| Variable | Default | Description |
 |----------|----------|-------------|
-| `BATOCERA_HOST` | `192.168.1.100` | IP/Hostname der Batocera-Maschine |
-| `BATOCERA_PORT` | `22` | SSH-Port |
-| `BATOCERA_USER` | `root` | SSH-Benutzer |
-| `BATOCERA_PASS` | `linux` | SSH-Passwort |
-| `PORT` | `8080` | Web-Server-Port |
+| `BATOCERA_HOST` | `192.168.1.100` | IP/hostname of the Batocera machine |
+| `BATOCERA_PORT` | `22` | SSH port |
+| `BATOCERA_USER` | `root` | SSH user |
+| `BATOCERA_PASS` | `linux` | SSH password |
+| `PORT` | `8080` | Web server port |
 
-Für die Test-Umgebung sind diese bereits in `docker-compose.test.yml` gesetzt (`BATOCERA_HOST=batocera-mock`).
+For the test environment, these are already set in `docker-compose.test.yml` (`BATOCERA_HOST=batocera-mock`).
 
-Für die Produktions-Docker-Variante nutzt der Installer `docker/.env` explizit:
+For the production Docker variant, the installer explicitly uses `docker/.env`:
 
 ```bash
 docker compose --env-file docker/.env --project-directory docker -f docker/docker-compose.yml up -d
@@ -231,21 +231,21 @@ docker compose --env-file docker/.env --project-directory docker -f docker/docke
 
 ---
 
-## Bekannte Einschränkungen im Test
+## Known Limitations in Testing
 
-- **Cover-Bilder:** Die Mock-ROMs haben keine echten Bilder — der Placeholder `🎮` erscheint statt Covers (erwartetes Verhalten)
-- **Reboot/Shutdown:** Funktionieren im Mock-Container (`batocera-mock` startet neu / fährt herunter) — **nicht im Test klicken**
-- **GameLauncher:** Es kann kein Spiel wirklich gestartet werden, `retroarch` ist nicht installiert
-- **Batocera.conf schreiben:** Funktioniert im Mock, Änderungen verschwinden beim Container-Neustart
+- **Cover images:** The mock ROMs have no real images — the `🎮` placeholder appears instead of covers (expected behavior)
+- **Reboot/Shutdown:** Work within the mock container (`batocera-mock` restarts / shuts down) — **do not click during testing**
+- **Game launcher:** No game can actually be launched, `retroarch` is not installed
+- **Writing batocera.conf:** Works in the mock, but changes disappear when the container restarts
 
 ---
 
-## Branch-Strategie
+## Branch Strategy
 
-- `main` — Produktions-Branch
-- `feature/fixes-and-tests` — Aktueller Entwicklungs-Branch (Security-Fixes + Test-Setup)
+- `main` — production branch
+- `feature/fixes-and-tests` — current development branch (security fixes + test setup)
 
-Vor einem Merge nach `main`:
-1. Alle Punkte der manuellen Checkliste durchgehen
-2. `python3 -m py_compile server.py` — keine Syntax-Fehler
-3. Beide Modi (Remote + Native) müssen sauber starten
+Before merging into `main`:
+1. Go through all items in the manual checklist
+2. `python3 -m py_compile server.py` — no syntax errors
+3. Both modes (remote + native) must start cleanly

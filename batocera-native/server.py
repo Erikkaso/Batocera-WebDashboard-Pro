@@ -210,7 +210,17 @@ def api_roms():
 @app.route('/api/media')
 def api_media():
     p = request.args.get('path')
-    if not p or not os.path.exists(p): return "Not found", 404
+    if not p: return "Not found", 404
+
+    if not os.path.exists(p):
+        base, ext = os.path.splitext(p)
+        for alt_ext in ('.png', '.jpg', '.jpeg'):
+            if os.path.exists(base + alt_ext):
+                p = base + alt_ext
+                break
+        else:
+            return "Not found", 404
+
     return send_from_directory(os.path.dirname(p), os.path.basename(p))
 
 @app.route('/api/logs')
