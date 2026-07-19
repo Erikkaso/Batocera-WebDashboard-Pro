@@ -171,13 +171,15 @@ def api_roms():
     try:
         base = '/userdata/roms'
         search = f'{base}/{system}' if system != 'all' else base
-        cmd = (f'find {search} -maxdepth 3 -type f \\( '
+        cmd = (f'find {search} -maxdepth 3 \\( -type f \\( '
                '-name "*.iso" -o -name "*.bin" -o -name "*.smc" -o -name "*.gba" '
                '-o -name "*.nds" -o -name "*.z64" -o -name "*.n64" -o -name "*.nes" '
                '-o -name "*.sfc" -o -name "*.wbfs" -o -name "*.3ds" -o -name "*.rvz" '
                '-o -name "*.ps3" -o -name "*.zip" -o -name "*.7z" -o -name "*.chd" '
                '-o -name "*.m3u" -o -name "*.cue" -o -name "*.wua" -o -name "*.rpx" '
-               '-o -name "*.psx" \\) 2>/dev/null | head -n 5000')
+               '-o -name "*.psx" \\) -print \\) '
+               '-o \\( -type d -name "*.pc" -print -prune \\) 2>/dev/null | head -n 5000')
+
         out, _, _ = ssh_exec(cmd)
         roms_raw = [r.strip() for r in out.split('\n') if r.strip()]
 

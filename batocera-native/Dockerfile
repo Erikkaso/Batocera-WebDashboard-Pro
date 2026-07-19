@@ -9,8 +9,8 @@ COPY version.txt .
 COPY public/ public/
 
 # Fake Batocera-Filesystem für Tests
-RUN mkdir -p /userdata/roms/snes /userdata/roms/nes /userdata/roms/gba \
-             /userdata/roms/snes/images /userdata/roms/nes/images \
+RUN mkdir -p /userdata/roms/snes /userdata/roms/nes /userdata/roms/gba /userdata/roms/windows \
+             /userdata/roms/snes/images /userdata/roms/nes/images /userdata/roms/windows/images \
              /userdata/system/logs
 
 RUN touch /userdata/roms/snes/SuperMarioWorld.sfc \
@@ -19,8 +19,13 @@ RUN touch /userdata/roms/snes/SuperMarioWorld.sfc \
           /userdata/roms/nes/Contra.nes \
           /userdata/roms/gba/PokemonFireRed.gba
 
+RUN mkdir /userdata/roms/windows/Cuphead.pc \
+          "/userdata/roms/windows/Mortal Kombat X.pc" \
+          /userdata/roms/windows/JojosMugen.pc
+
 COPY testdata/roms/snes/gamelist.xml /userdata/roms/snes/gamelist.xml
 COPY testdata/roms/nes/gamelist.xml  /userdata/roms/nes/gamelist.xml
+COPY testdata/roms/windows/gamelist.xml  /userdata/roms/windows/gamelist.xml
 
 RUN echo "global.language=de_DE\nsnes.shaders=scan-lines\n" \
     > /userdata/system/batocera.conf
