@@ -43,6 +43,7 @@ Batocera Web Dashboard PRO is a browser-based control panel you can run **alongs
 ## Features
 
 - **📊 Live Stats** — CPU, RAM, and temperature updated every 2 seconds via Server-Sent Events
+- **📈 Play Stats (Native)** — Track play sessions and view the most-played game, monthly and rolling seven-day rankings, popular weekdays and start times, with system and date filters
 - **🎮 ROM Library** — Browse up to 5,000 games with cover art, developer info, and descriptions from `gamelist.xml`
 - **🔍 Instant Search** — Debounced search with multi-word filtering across all systems
 - **⚙️ Emulator Config** — Edit `batocera.conf` settings (shaders, emulators, video modes) in the browser
@@ -161,6 +162,23 @@ export PORT=8989
 | Remote | `http://localhost:8989` |
 | Remote (Docker) | `http://localhost:8080` (port configurable via `.env`) |
 | Native | `http://batocera.local:8989` |
+
+### Playtime tracking (Native only)
+
+Native installations, whether performed locally on Batocera or pushed over SSH,
+automatically configure playtime tracking:
+
+- `game_sessions.py` and `database.db` are installed in
+  `/userdata/system/interface-pro`
+- `/userdata/system/scripts/get_game_data.sh` is generated as an executable
+  Batocera `gameStart` / `gameStop` event hook
+- The database only records games that remain active for at least five minutes.
+  You can change this threshold in `get_game_data.sh`.
+  these sessions are shown in the **Play Stats** section
+
+The dashboard exposes these aggregates through `GET /api/database`, with
+optional `system`, `date_from`, and `date_to` filters. Playtime tracking is not
+installed or exposed in Remote/Docker mode.
 
 ### Docker setup (Remote only)
 

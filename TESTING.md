@@ -9,7 +9,9 @@ The dashboard has **two operating modes**, both of which are testable:
 | **Remote** | Runs on an external device (e.g. a Mac), connects to Batocera via SSH | `8091` |
 | **Native** | Runs directly on the Batocera machine, reads files locally | `8092` |
 
-No real Batocera system is needed for testing — a mock container fully simulates the Batocera environment.
+Most dashboard behavior can be tested without a real Batocera system. The mock
+containers provide the filesystem, commands, and fixture data; real
+`gameStart` / `gameStop` event capture still requires Batocera.
 
 ---
 
@@ -29,10 +31,11 @@ Batocera-WebDashboard-Pro/
 │
 ├── batocera-native/             # Native mode (runs on Batocera itself)
 │   ├── server.py                # Reads /proc, /userdata/ directly — no SSH
+│   ├── game_sessions.py         # Records and aggregates play sessions in SQLite
 │   ├── Dockerfile               # Docker image for native mode
-│   ├── public/                  # Its own frontend (slightly different)
-│   ├── install.sh               # Installation script for a real Batocera system
-│   └── uninstall.sh
+│   ├── public/
+│   │   └── js/graphics.js       # Play Stats frontend
+│   └── testdata/database.db     # Populated analytics fixture for manual tests
 │
 ├── tests/
 │   └── batocera-mock/           # Mock container simulating Batocera
@@ -41,6 +44,7 @@ Batocera-WebDashboard-Pro/
 │           ├── snes/gamelist.xml
 │           └── nes/gamelist.xml
 │
+├── install.sh                   # Unified Remote, Docker, and Native installer
 ├── docker-compose.test.yml      # Test environment (all 3 containers)
 ├── docker/docker-compose.yml    # Production (remote mode only)
 └── TESTING.md                   # This file
@@ -66,6 +70,8 @@ The `batocera-mock` container is a Debian container with:
   /sys/class/thermal/thermal_zone0/temp  → 55000 (= 55°C)
   ```
 - **Gamelist metadata** in `gamelist.xml` for snes + nes (name, developer, description)
+- **Native playtime data** in `batocera-native/testdata/database.db`, copied into
+  the Native image so the Play Stats charts can be tested without launching games
 - **Fake Batocera commands:** `batocera-version`, `batocera-settings-set`, `batocera-save-overlay`, `batocera-audio`
 - **Real `/proc/stat` and `/proc/meminfo`** (from the container OS) → CPU/RAM stats are real
 
@@ -183,10 +189,50 @@ Results: 101/101 passed  All tests passed!
 - [ ] **ROM library** — Systems loaded from `/userdata/roms/`
 - [ ] **Stats stream** — CPU/RAM/temp update every 2 seconds
 - [ ] **Batocera version** — Shows "batocera-linux 40 (20240101)"
+- [ ] **Play Stats** — Monthly, rolling seven-day, weekday, and start-time charts render from the SQLite fixture
+- [ ] **Most-played game** — Name, total time, and session count appear
+- [ ] **Analytics filters** — System and date filters update the charts; Clear restores all data
 
 ---
 
-## API Endpoints (Remote Server)
+## Native Play Stats
+
+The Native test image contains a populated `database.db`, so the endpoint and
+dashboard can be inspected immediately:
+
+```bash
+# All fixture data
+curl http://localhost:8092/api/database
+
+# Filter by system and inclusive date range
+curl "http://localhost:8092/api/database?system=snes&date_from=2026-01-01&date_to=2026-12-31"
+```
+
+The response contains:
+
+- `top_game`: name, total hours, and session count for the filtered data
+- `month`: up to eight games played since the first day of the current month
+- `week`: up to eight games played in the rolling seven-day window
+- `days`: total hours grouped from Monday through Sunday
+- `hours`: total hours grouped by session start hour
+
+On a real Batocera system, verify the Native installer created the required
+files and made the event hook executable:
+
+```bash
+test -f /userdata/system/interface-pro/game_sessions.py
+test -f /userdata/system/interface-pro/database.db
+test -x /userdata/system/scripts/get_game_data.sh
+```
+
+The generated hook stores `gameStart` temporarily and writes a database row on
+`gameStop` only when the session lasted at least five minutes.
+
+---
+
+## API Endpoints
+
+### Remote server
 
 | Method | Path | Description |
 |---------|------|-------------|
@@ -208,6 +254,14 @@ Results: 101/101 passed  All tests passed!
 | GET | `/api/systems/<system>` | batocera.conf settings for a system |
 | POST | `/api/systems/<system>` | Write settings |
 | POST | `/api/system/control` | Action: stop-game, volume-up/down, reboot, shutdown |
+
+### Native-only additions
+
+| Method | Path | Description |
+|---------|------|-------------|
+| GET | `/api/database` | Aggregated playtime statistics |
+| GET | `/api/database?system=snes` | Statistics filtered by system |
+| GET | `/api/database?date_from=YYYY-MM-DD&date_to=YYYY-MM-DD` | Statistics filtered by an inclusive date range |
 
 ---
 
@@ -236,6 +290,8 @@ docker compose --env-file docker/.env --project-directory docker -f docker/docke
 - **Cover images:** The mock ROMs have no real images — the `🎮` placeholder appears instead of covers (expected behavior)
 - **Reboot/Shutdown:** Work within the mock container (`batocera-mock` restarts / shuts down) — **do not click during testing**
 - **Game launcher:** No game can actually be launched, `retroarch` is not installed
+- **Session event hook:** Containers do not emit Batocera `gameStart` / `gameStop` events; the Native analytics UI uses the bundled SQLite fixture instead
+- **Analytics automation:** `tests/run_tests.py` does not currently assert `/api/database` or the Play Stats UI; use the manual checks above
 - **Writing batocera.conf:** Works in the mock, but changes disappear when the container restarts
 
 ---

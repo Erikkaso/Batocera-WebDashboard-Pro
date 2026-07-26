@@ -6,6 +6,31 @@ versioning follows [SemVer](https://semver.org/spec/v2.0.0.html).
 
 ---
 
+## [Unreleased]
+
+### Added
+
+- Native Play Stats dashboard showing the most-played game, monthly and rolling
+  seven-day rankings, playtime by weekday, and playtime by session start hour.
+- System and inclusive date-range filters for Native playtime analytics.
+- Native-only `GET /api/database` endpoint backed by SQLite session data.
+- `game_sessions.py` session recorder with `gamelist.xml` name resolution and
+  support for sessions that cross midnight.
+- Local and SSH Native installation steps that create `database.db`, generate
+  `/userdata/system/scripts/get_game_data.sh`, and make the Batocera event hook
+  executable. Sessions shorter than five minutes are ignored.
+- Populated Native SQLite fixture for manual dashboard and filter validation in
+  the Docker test environment.
+
+### Testing
+
+- Added manual Play Stats checks and Native endpoint examples to `TESTING.md`.
+- Automated coverage for `/api/database`, the Play Stats UI, and real
+  `gameStart` / `gameStop` events has not been added; the latter requires a real
+  Batocera environment.
+
+---
+
 ## [2.0.2] — 2026-05-05
 
 ### Fixed

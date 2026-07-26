@@ -606,7 +606,7 @@ case $1 in
         time_end_to_save=$(date +%T)
         read -r time_start time_start_to_save < "$statefile"
 
-        if (( time_end - time_start >= 300 )); then
+        if (( time_end - time_start >= 300 )); then #Change 300 (5 * 60 seconds) to adjust the minimum session time stored in the database.
             python3 ~/interface-pro/game_sessions.py "$game" "$system" "$date_to_save" "$time_start_to_save" "$time_end_to_save"
         fi
     ;;
