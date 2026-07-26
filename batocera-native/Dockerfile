@@ -7,6 +7,8 @@ RUN pip install --no-cache-dir flask
 COPY server.py .
 COPY version.txt .
 COPY public/ public/
+COPY testdata/database.db .
+COPY game_sessions.py .
 
 # Fake Batocera-Filesystem für Tests
 RUN mkdir -p /userdata/roms/snes /userdata/roms/nes /userdata/roms/gba /userdata/roms/windows \

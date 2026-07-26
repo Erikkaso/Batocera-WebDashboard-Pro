@@ -69,6 +69,7 @@ function showView(name) {
   if (el) el.classList.add('active');
   if (name === 'dashboard') refreshDashboard();
   else if (name === 'roms') loadRoms();
+  else if (name === 'graphics') showGraphics();
   else if (name === 'files') loadFiles(state.currentPath);
   else if (name === 'terminal') document.getElementById('terminal-input').focus();
   else if (name === 'systems') showSystems();

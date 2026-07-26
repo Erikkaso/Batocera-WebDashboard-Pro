@@ -6,6 +6,7 @@ import re
 from flask import Flask, jsonify, request, send_from_directory, Response
 from urllib.parse import unquote, quote
 import xml.etree.ElementTree as ET
+from game_sessions import get_database_data  
 
 app = Flask(__name__, static_folder='public')
 
@@ -65,6 +66,7 @@ def get_gamelist_data(system):
                 if p is not None:
                     p_text = p.text.strip(
                         './') if p.text.startswith('./') else p.text
+                    name = game.findtext('name') or ''
                     dev = game.findtext('developer') or 'Unknown'
                     desc = game.findtext('desc') or 'No description available.'
 
@@ -77,6 +79,7 @@ def get_gamelist_data(system):
                     image_path = game.findtext('thumbnail') or (thumb_rel if os.path.isfile(
                         thumb_abs) else '') or game.findtext('image') or game.findtext('marquee') or ''
                     data_map[p_text] = {
+                        'name': name,
                         'dev': dev,
                         'desc': desc,
                         'image': image_path
@@ -242,14 +245,14 @@ def api_roms():
     base = '/userdata/roms'
     search = os.path.join(base, sys_req) if sys_req != 'all' else base
     cmd = (f'find {search} -maxdepth 3 \\( -type f \\( '
-        '-name "*.iso" -o -name "*.bin" -o -name "*.smc" -o -name "*.gba" '
-        '-o -name "*.nds" -o -name "*.z64" -o -name "*.n64" -o -name "*.nes" '
-        '-o -name "*.sfc" -o -name "*.wbfs" -o -name "*.3ds" -o -name "*.rvz" '
-        '-o -name "*.ps3" -o -name "*.zip" -o -name "*.7z" -o -name "*.chd" '
-        '-o -name "*.m3u" -o -name "*.cue" -o -name "*.wua" -o -name "*.rpx" '
-        '-o -name "*.psx" \\) -print \\) '
-        '-o \\( -type d -name "*.pc" -print -prune \\) 2>/dev/null | head -n 5000')
-        
+           '-name "*.iso" -o -name "*.bin" -o -name "*.smc" -o -name "*.gba" '
+           '-o -name "*.nds" -o -name "*.z64" -o -name "*.n64" -o -name "*.nes" '
+           '-o -name "*.sfc" -o -name "*.wbfs" -o -name "*.3ds" -o -name "*.rvz" '
+           '-o -name "*.ps3" -o -name "*.zip" -o -name "*.7z" -o -name "*.chd" '
+           '-o -name "*.m3u" -o -name "*.cue" -o -name "*.wua" -o -name "*.nsp" -o -name "*.rpx" '
+           '-o -name "*.psx" \\) -print \\) '
+           '-o \\( -type d -name "*.pc" -print -prune \\) 2>/dev/null | head -n 5000')
+
     out, _, _ = local_exec(cmd)
 
     # Load metadata maps for all relevant systems
@@ -264,9 +267,9 @@ def api_roms():
             if sys_name not in meta_cache:
                 meta_cache[sys_name] = get_gamelist_data(sys_name)
             meta = meta_cache[sys_name].get(
-                game_rel, {'dev': 'Unknown', 'desc': 'No description available.', 'image': ''})
+                game_rel, {'name': '', 'dev': 'Unknown', 'desc': 'No description available.', 'image': ''})
 
-            fname = os.path.splitext(os.path.basename(r))[0]
+            fname = meta['name'] or os.path.splitext(os.path.basename(r))[0]
             image_rel = (meta.get('image') or '').removeprefix('./')
             image_path = f"/userdata/roms/{sys_name}/{image_rel}"
 
@@ -372,6 +375,20 @@ def files_download():
 @app.route('/<path:path>')
 def static_files(path): return send_from_directory(app.static_folder, path)
 
+@app.route('/api/database', methods=['GET'])
+def database_data():
+    system_filter = request.args.get('system')
+    date_from = request.args.get('date_from')
+    date_to = request.args.get('date_to')
+
+    data = get_database_data(system_filter, date_from, date_to)
+    return jsonify(data)
+
 
 if __name__ == '__main__':
     app.run(host='0.0.0.0', port=8989, threaded=True)
+
+
+
+
+

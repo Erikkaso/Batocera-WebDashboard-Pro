@@ -176,7 +176,7 @@ def api_roms():
                '-o -name "*.nds" -o -name "*.z64" -o -name "*.n64" -o -name "*.nes" '
                '-o -name "*.sfc" -o -name "*.wbfs" -o -name "*.3ds" -o -name "*.rvz" '
                '-o -name "*.ps3" -o -name "*.zip" -o -name "*.7z" -o -name "*.chd" '
-               '-o -name "*.m3u" -o -name "*.cue" -o -name "*.wua" -o -name "*.rpx" '
+               '-o -name "*.m3u" -o -name "*.cue" -o -name "*.wua" -o -name "*.nsp" -o -name "*.rpx" '
                '-o -name "*.psx" \\) -print \\) '
                '-o \\( -type d -name "*.pc" -print -prune \\) 2>/dev/null | head -n 5000')
 

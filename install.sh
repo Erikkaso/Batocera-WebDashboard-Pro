@@ -24,6 +24,8 @@ DEFAULT_PORT=8989
 DEFAULT_DOCKER_PORT=8080
 NATIVE_INSTALL_DIR="/userdata/system/interface-pro"
 NATIVE_CUSTOM_SH="/userdata/system/custom.sh"
+NATIVE_SCRIPTS_DIR="/userdata/system/scripts"
+NATIVE_GAME_DATA_SCRIPT="$NATIVE_SCRIPTS_DIR/get_game_data.sh"
 CONFIG_FILE=""
 UNATTENDED=false
 MODE=""       # remote | native — set by ENV or user input
@@ -584,6 +586,34 @@ install_native() {
     fi
 }
 
+write_game_data_script() {
+    cat <<'GAMEEOF'
+#!/bin/bash
+statefile=/tmp/game_start_time.txt
+
+case $1 in
+    gameStart)
+        time_start=$(date +%s)
+        time_start_to_save=$(date +%T)
+        echo "$time_start $time_start_to_save" > "$statefile"
+    ;;
+    gameStop)
+        game=$5
+        system=$2
+
+        date_to_save=$(date +%F)
+        time_end=$(date +%s)
+        time_end_to_save=$(date +%T)
+        read -r time_start time_start_to_save < "$statefile"
+
+        if (( time_end - time_start >= 300 )); then
+            python3 ~/interface-pro/game_sessions.py "$game" "$system" "$date_to_save" "$time_start_to_save" "$time_end_to_save"
+        fi
+    ;;
+esac
+GAMEEOF
+}
+
 # ─── Native: Local install (running on Batocera) ───────────────────────────────
 install_native_local() {
     # Determine source dir
@@ -600,11 +630,11 @@ install_native_local() {
     fi
     resolve_port "$PORT"
 
-    echo -e "${YELLOW}  [1/4] Creating installation directory...${NC}"
+    echo -e "${YELLOW}  [1/5] Creating installation directory...${NC}"
     mkdir -p "$NATIVE_INSTALL_DIR"
     echo -e "${GREEN}  ✅ $NATIVE_INSTALL_DIR ready${NC}"
 
-    echo -e "${YELLOW}  [2/4] Deploying files...${NC}"
+    echo -e "${YELLOW}  [2/5] Deploying files...${NC}"
     # Sync version.txt from repo root before deploy
     if [ -f "$SCRIPT_DIR/version.txt" ] && [ "$src_dir" != "$NATIVE_INSTALL_DIR" ]; then
         cp "$SCRIPT_DIR/version.txt" "$src_dir/version.txt" 2>/dev/null || true
@@ -616,7 +646,18 @@ install_native_local() {
         echo -e "${CYAN}  ℹ  Already in install directory${NC}"
     fi
 
-    echo -e "${YELLOW}  [3/4] Installing Flask...${NC}"
+    echo -e "${YELLOW}  [3/5] Configuring game session tracking...${NC}"
+    if [ ! -f "$NATIVE_INSTALL_DIR/game_sessions.py" ]; then
+        echo -e "${RED}  Error: game_sessions.py was not deployed.${NC}"
+        exit 1
+    fi
+    [ -f "$NATIVE_INSTALL_DIR/database.db" ] || : > "$NATIVE_INSTALL_DIR/database.db"
+    mkdir -p "$NATIVE_SCRIPTS_DIR"
+    write_game_data_script > "$NATIVE_GAME_DATA_SCRIPT"
+    chmod +x "$NATIVE_GAME_DATA_SCRIPT"
+    echo -e "${GREEN}  ✅ Game session tracking configured${NC}"
+
+    echo -e "${YELLOW}  [4/5] Installing Flask...${NC}"
     local python_exec="python3"
     if pip3 install flask --user -q 2>/dev/null; then
         python_exec="python3"
@@ -628,7 +669,7 @@ install_native_local() {
         echo -e "${GREEN}  ✅ Flask installed (venv)${NC}"
     fi
 
-    echo -e "${YELLOW}  [4/4] Configuring autostart...${NC}"
+    echo -e "${YELLOW}  [5/5] Configuring autostart...${NC}"
     write_start_script_local "$python_exec"
     register_custom_sh_local
 
@@ -706,7 +747,7 @@ install_native_via_ssh() {
 
     # Test SSH connection + verify Batocera
     echo ""
-    echo -e "${YELLOW}  [1/6] Testing SSH connection to ${BATOCERA_USER}@${BATOCERA_HOST}...${NC}"
+    echo -e "${YELLOW}  [1/7] Testing SSH connection to ${BATOCERA_USER}@${BATOCERA_HOST}...${NC}"
     echo -e "  ${CYAN}(You may be prompted for the SSH password — default is 'linux')${NC}"
 
     # Use a control socket so user only types the password ONCE for this session
@@ -750,7 +791,7 @@ install_native_via_ssh() {
     echo -e "  ${CYAN}Remote: ${remote_ver}${NC}"
 
     # 2. Prepare install dir (handle existing installation)
-    echo -e "${YELLOW}  [2/6] Preparing $NATIVE_INSTALL_DIR on Batocera...${NC}"
+    echo -e "${YELLOW}  [2/7] Preparing $NATIVE_INSTALL_DIR on Batocera...${NC}"
     if _ssh_run "test -d $NATIVE_INSTALL_DIR"; then
         if [ "$UNATTENDED" = false ]; then
             echo -e "${YELLOW}  ⚠️  Existing installation found at $NATIVE_INSTALL_DIR${NC}"
@@ -768,15 +809,30 @@ install_native_via_ssh() {
     if [ -f "$SCRIPT_DIR/version.txt" ]; then
         cp "$SCRIPT_DIR/version.txt" "$src_dir/version.txt"
     fi
-    echo -e "${YELLOW}  [3/6] Copying files to Batocera...${NC}"
+    echo -e "${YELLOW}  [3/7] Copying files to Batocera...${NC}"
     if ! _scp_to "$src_dir"/.; then
         echo -e "${RED}  ❌ File transfer failed.${NC}"
         exit 1
     fi
     echo -e "${GREEN}  ✅ Files transferred${NC}"
 
-    # 4. Install Flask on remote
-    echo -e "${YELLOW}  [4/6] Installing Flask on Batocera...${NC}"
+    # 4. Configure game session tracking
+    echo -e "${YELLOW}  [4/7] Configuring game session tracking...${NC}"
+    if ! _ssh_run "test -f $NATIVE_INSTALL_DIR/game_sessions.py"; then
+        echo -e "${RED}  Error: game_sessions.py was not deployed.${NC}"
+        exit 1
+    fi
+    _ssh_run "[ -f $NATIVE_INSTALL_DIR/database.db ] || : > $NATIVE_INSTALL_DIR/database.db; mkdir -p $NATIVE_SCRIPTS_DIR"
+    if ! write_game_data_script | ssh -S "$SSH_SOCKET" \
+            "${BATOCERA_USER}@${BATOCERA_HOST}" "cat > $NATIVE_GAME_DATA_SCRIPT"; then
+        echo -e "${RED}  ❌ Could not create $NATIVE_GAME_DATA_SCRIPT.${NC}"
+        exit 1
+    fi
+    _ssh_run "chmod +x $NATIVE_GAME_DATA_SCRIPT"
+    echo -e "${GREEN}  ✅ Game session tracking configured${NC}"
+
+    # 5. Install Flask on remote
+    echo -e "${YELLOW}  [5/7] Installing Flask on Batocera...${NC}"
     local remote_python_exec
     if _ssh_run "pip3 install flask --user -q 2>/dev/null"; then
         remote_python_exec="python3"
@@ -790,8 +846,8 @@ install_native_via_ssh() {
         exit 1
     fi
 
-    # 5. Write start_native.sh locally with substituted values, then push
-    echo -e "${YELLOW}  [5/6] Writing autostart script...${NC}"
+    # 6. Write start_native.sh locally with substituted values, then push
+    echo -e "${YELLOW}  [6/7] Writing autostart script...${NC}"
     local tmp_start
     tmp_start="$(mktemp -t bdspro-start-XXXXXX 2>/dev/null || mktemp /tmp/bdspro-start-XXXXXX)"
     cat > "$tmp_start" <<STARTEOF
@@ -808,8 +864,8 @@ STARTEOF
     _ssh_run "chmod +x $NATIVE_INSTALL_DIR/start_native.sh"
     echo -e "${GREEN}  ✅ Autostart script installed${NC}"
 
-    # 6. Register in custom.sh + save overlay
-    echo -e "${YELLOW}  [6/6] Registering in custom.sh + saving overlay...${NC}"
+    # 7. Register in custom.sh + save overlay
+    echo -e "${YELLOW}  [7/7] Registering in custom.sh + saving overlay...${NC}"
     _ssh_run "
         if [ ! -f $NATIVE_CUSTOM_SH ]; then
             echo '#!/bin/bash' > $NATIVE_CUSTOM_SH
